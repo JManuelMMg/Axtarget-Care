@@ -12,8 +12,11 @@ data class FallEvaluation(
     val possibleFall: Boolean = false,
 )
 
-/** Temporal pose rules ported from the Flutter prototype and tuned for brief
- * detection gaps and a person who is already on the floor when monitoring starts. */
+/** Temporal pose rules ported from the Flutter prototype and tuned for brief detection gaps.
+ *
+ * A low posture alone is not a fall: the hips must go from upright to low within
+ * [TRANSITION_MS]. Lying down on a bed or sofa takes longer and is ignored. The trade-off is
+ * that someone already on the floor when monitoring starts is not reported by the camera. */
 class FallSequenceDetector {
     private data class Sample(
         val timeMs: Long,
@@ -21,7 +24,9 @@ class FallSequenceDetector {
         val torsoAngle: Float,
         val bodyHeight: Float,
         val aspect: Float,
-    )
+    ) {
+        val upright get() = torsoAngle < 42f && aspect < 1.05f
+    }
 
     private val history = ArrayDeque<Sample>()
     private var candidateSince = 0L
@@ -69,8 +74,7 @@ class FallSequenceDetector {
         history.addLast(Sample(nowMs, hipY, torsoAngle, bodyHeight, aspect))
         while (history.isNotEmpty() && nowMs - history.first().timeMs > HISTORY_WINDOW_MS) history.removeFirst()
 
-        val upright = torsoAngle < 42f && aspect < 1.05f
-        if (upright) {
+        if (history.last.upright) {
             uprightFrames++
             if (uprightSince == 0L) uprightSince = nowMs
             candidateSince = 0L
@@ -92,14 +96,16 @@ class FallSequenceDetector {
         val baselineHipY = uprightHipY
         val hipDrop = baselineHipY != null && hipY - baselineHipY > HIP_DROP_THRESHOLD
 
-        // This catches a horizontal person even when monitoring starts after the fall.
         val horizontalTorso = torsoAngle >= 70f
         val horizontalBox = aspect >= 1.12f
         val lowCompactPose = horizontalTorso && aspect >= 0.68f
         val relativeWidening = baselineAspect != null && aspect >= max(0.90f, baselineAspect * 1.25f)
         val alreadyLow = lowCompactPose || horizontalBox
         val transition = hipDrop && (torsoAngle >= 48f || relativeWidening || aspect >= 0.95f)
-        val fallLike = alreadyLow || transition
+        val lowPosture = alreadyLow || transition
+        // Only a quick descent from a recent upright posture starts a candidate; once started,
+        // staying low keeps it alive.
+        val fallLike = lowPosture && (candidateSince != 0L || droppedQuickly(hipY, nowMs))
 
         if (!fallLike) {
             if (candidateSince != 0L && nowMs - lastFallLikeAt > MISSING_GRACE_MS) {
@@ -125,6 +131,14 @@ class FallSequenceDetector {
         )
     }
 
+    /** True when the hips travelled a quarter of the standing height within [TRANSITION_MS]. */
+    private fun droppedQuickly(hipY: Float, nowMs: Long): Boolean {
+        val standingHeight = history.filter { it.upright }.maxOfOrNull { it.bodyHeight } ?: return false
+        return history.any {
+            it.upright && nowMs - it.timeMs <= TRANSITION_MS && hipY - it.hipY >= standingHeight * FAST_DROP_FRACTION
+        }
+    }
+
     private fun center(points: Array<FloatArray>, left: Int, right: Int): Pair<Float, Float>? {
         val a = points.getOrNull(left)?.takeIf { it.size >= 3 && it[2] >= LANDMARK_VISIBILITY }
         val b = points.getOrNull(right)?.takeIf { it.size >= 3 && it[2] >= LANDMARK_VISIBILITY }
@@ -144,6 +158,8 @@ class FallSequenceDetector {
         private const val HIP_DROP_THRESHOLD = 0.055f
         private const val CONFIRMATION_MS = 2_000L
         private const val MISSING_GRACE_MS = 900L
+        private const val TRANSITION_MS = 1_500L
+        private const val FAST_DROP_FRACTION = 0.25f
         private const val HISTORY_WINDOW_MS = 12_000L
         private const val RECOVERED_MS = 2_000L
     }

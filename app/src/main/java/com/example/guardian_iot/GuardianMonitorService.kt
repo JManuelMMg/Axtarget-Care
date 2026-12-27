@@ -145,9 +145,9 @@ class GuardianMonitorService : Service(), SensorEventListener {
             store.prefs.getBoolean("bracelet_connection_enabled", false)) START_STICKY else START_NOT_STICKY
     }
     private fun startSensors() {
-        if (!has(Manifest.permission.SEND_SMS) || !has(Manifest.permission.CALL_PHONE) || store.recipients().isEmpty()) {
+        if (!MonitoringPolicy.canMonitor(has(Manifest.permission.SEND_SMS), has(Manifest.permission.CALL_PHONE), store.recipients().isNotEmpty())) {
             store.prefs.edit().putBoolean("monitor_enabled", false).apply()
-            store.event("Monitoreo no iniciado: configura contactos y permite SMS y llamadas.")
+            store.event("Monitoreo no iniciado: configura contactos y permite SMS o llamadas.")
             if (gate.state == IncidentGate.State.IDLE) stopSelf()
             return
         }
@@ -167,7 +167,8 @@ class GuardianMonitorService : Service(), SensorEventListener {
             wakeLock = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:fall-monitor")
             handler.post(renewWakeLock)
         }
-        store.event("Monitoreo activo · SMS automático después de 20 segundos sin cancelar")
+        store.event("Monitoreo activo · " + MonitoringPolicy.channelLabel(has(Manifest.permission.SEND_SMS), has(Manifest.permission.CALL_PHONE)) +
+            " después de 20 segundos sin cancelar")
         updateNotification()
     }
     private val arduinoPoll = object : Runnable {
@@ -961,6 +962,7 @@ class GuardianBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         val restartMonitor = action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (restartMonitor) CaregiverWatchService.sync(context)
         val rescheduleReminders = restartMonitor || action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED ||
             action == Intent.ACTION_DATE_CHANGED || action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         if (!rescheduleReminders) return
@@ -968,9 +970,11 @@ class GuardianBootReceiver : BroadcastReceiver() {
         if (!restartMonitor) return
         val store = AppStore(context)
         if (!store.prefs.getBoolean("monitor_enabled", false)) return
-        if (context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED ||
-            context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
-            (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) || store.recipients().isEmpty()) {
+        if (!MonitoringPolicy.canMonitor(
+                context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED,
+                context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED,
+                store.recipients().isNotEmpty()) ||
+            (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) {
             store.prefs.edit().putBoolean("monitor_enabled", false).apply()
             store.event("Abre AxTarget Care y configura los permisos para reactivar el monitoreo.")
             return

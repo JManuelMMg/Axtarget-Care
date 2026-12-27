@@ -690,17 +690,18 @@ class MedicationModuleUi(
                         13,
                     ).apply { setPadding(0, dp(4), 0, 0) },
                 )
-                val deviceOnly = tz.switchRow(
+                // Off by default: the photo only leaves the phone when the person turns this on.
+                val useCloud = tz.switchRow(
                     panel,
-                    "Leer en este teléfono",
-                    "No envía la foto, pero puede confundir letras.",
+                    "Leer en la nube",
+                    "Apagado, la foto no sale del teléfono. La nube confunde menos letras.",
                     value = false,
                     action = { },
                 )
                 gap(panel, 8)
                 panel.addView(
                     button("Tomar foto", true, R.drawable.ic_camera) {
-                        val mode = if (deviceOnly.isChecked) MedicationScanMode.DEVICE else MedicationScanMode.CLOUD
+                        val mode = if (useCloud.isChecked) MedicationScanMode.CLOUD else MedicationScanMode.DEVICE
                         dialog.dismiss()
                         labelScannerValue.takePhoto(mode, ::handleScanResult)
                     },
@@ -708,7 +709,7 @@ class MedicationModuleUi(
                 gap(panel, 8)
                 panel.addView(
                     button("Elegir imagen", false) {
-                        val mode = if (deviceOnly.isChecked) MedicationScanMode.DEVICE else MedicationScanMode.CLOUD
+                        val mode = if (useCloud.isChecked) MedicationScanMode.CLOUD else MedicationScanMode.DEVICE
                         dialog.dismiss()
                         labelScannerValue.pickFromGallery(mode, ::handleScanResult)
                     },

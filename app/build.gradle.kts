@@ -12,6 +12,11 @@ val auditBuild = providers.gradleProperty("tzindaAudit").orNull == "true"
 fun configValue(name: String): String = if (auditBuild) "" else System.getenv(name)?.takeIf { it.isNotBlank() } ?: supabaseValues[name].orEmpty()
 fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 
+// Publication key from the environment or .env.local. Without it the release APK stays unsigned
+// on purpose: a debug-signed release cannot be published and cannot be upgraded later.
+val releaseKeystore = System.getenv("TZINDA_KEYSTORE_FILE") ?: supabaseValues["TZINDA_KEYSTORE_FILE"].orEmpty()
+fun signingValue(name: String): String = System.getenv(name) ?: supabaseValues[name].orEmpty()
+
 android {
     namespace = "com.example.guardian_iot"
     compileSdk = 36
@@ -26,6 +31,14 @@ android {
         buildConfigField("String", "SUPABASE_URL", buildConfigString(configValue("TZINDA_SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", buildConfigString(configValue("TZINDA_SUPABASE_PUBLISHABLE_KEY")))
         buildConfigField("String", "SUPABASE_REDIRECT_URL", buildConfigString(configValue("TZINDA_SUPABASE_REDIRECT_URL").ifBlank { "com.guardian.tzindaapp.v2://auth-callback" }))
+    }
+    signingConfigs {
+        if (releaseKeystore.isNotBlank()) create("publish") {
+            storeFile = rootProject.file(releaseKeystore)
+            storePassword = signingValue("TZINDA_KEYSTORE_PASSWORD")
+            keyAlias = signingValue("TZINDA_KEY_ALIAS")
+            keyPassword = signingValue("TZINDA_KEY_PASSWORD")
+        }
     }
     buildFeatures { buildConfig = true
         mlModelBinding = true
@@ -42,7 +55,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("publish")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

@@ -416,6 +416,7 @@ class MainActivity : ComponentActivity() {
         handler.post(live); refreshPermissionUi(); updateServiceIfActive()
         MedicationReminderScheduler.synchronizeAll(this)
         if (tab == CAMERA_TAB && cameraRequested && has(Manifest.permission.CAMERA)) launchCameraDetection()
+        CaregiverWatchService.sync(this)
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -1753,7 +1754,9 @@ class MainActivity : ComponentActivity() {
             addView(v5.text("Tu protección", 16, Color.WHITE, bold = true))
             gap(this, 4)
             addView(state)
-        }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(12) })
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        val orbit = OrbitView(this, tz.dark).apply { active = GuardianMonitorService.monitoring }
+        heading.addView(orbit, LinearLayout.LayoutParams(dp(88), dp(88)))
         hero.addView(heading)
         gap(hero, 10)
         val protectionTitle = v5.title("", 27, Color.WHITE)
@@ -1771,6 +1774,7 @@ class MainActivity : ComponentActivity() {
         }.apply { tag = "monitor_toggle" }
         updateHomeProtection = {
             val active = GuardianMonitorService.monitoring
+            orbit.active = active
             val action = if (active) "Pausar monitoreo" else "Activar monitoreo"
             if (control.text != action || protectionTitle.text.isEmpty()) {
                 state.text = if (active) "Monitoreo activo" else "Monitoreo en pausa"
@@ -2079,6 +2083,7 @@ class MainActivity : ComponentActivity() {
         val linked = caregiverLinkAvailable()
         val person = store.prefs.getString("caregiver_shared_name", "").orEmpty().ifBlank { "Persona protegida" }
         caregiverHeader(body, "Tu círculo", "Cuidar se siente más cerca.")
+        if (linked) caregiverWatchRow(body)
         val hero = v5.panel(body, v5.darkHero, radius = 28, padding = 18, margin = 28).apply {
             setPadding(paddingLeft, paddingTop, paddingRight, dp(9))
         }
@@ -2088,7 +2093,8 @@ class MainActivity : ComponentActivity() {
             gap(this, 18)
             addView(v5.title("Cerca, incluso\na distancia.", 28, Color.WHITE))
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(v5.art(R.drawable.v8_art_circle), LinearLayout.LayoutParams(dp(97), dp(96)).apply { gravity = Gravity.TOP })
+        row.addView(OrbitView(this, tz.dark).apply { active = linked },
+            LinearLayout.LayoutParams(dp(110), dp(110)).apply { gravity = Gravity.TOP })
         hero.addView(row)
         gap(hero, 13)
         hero.addView(v5.text(if (linked) "Acompañas a $person." else "Conecta con la persona que quieres cuidar.", 12, v5.onBlueMuted))
@@ -2108,6 +2114,25 @@ class MainActivity : ComponentActivity() {
             tz.mint, tz.positive, minHeight = 69, titleSize = 14, detailSize = 12, action = ::openSupervisionCenter)
         caregiverMessage(body, "Solo lo que decida compartir.", "La persona conserva el control de sus datos.",
             R.drawable.v5_shield, height = 57, margin = 0)
+    }
+
+    private fun caregiverWatchRow(body: LinearLayout) {
+        val enabled = store.prefs.getBoolean(CaregiverWatchService.PREF_ENABLED, false)
+        val panel = v5.panel(body, padding = 0, margin = 14)
+        v5.row(panel, if (enabled) "Avisos con la app cerrada: activos" else "Activar avisos con la app cerrada",
+            if (enabled) "Toca para desactivarlos" else "Caídas y peticiones de ayuda, con internet en ambos teléfonos",
+            R.drawable.v5_bell, minHeight = 69, titleSize = 14, detailSize = 12) {
+            if (!enabled && Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CARE_NOTIFICATIONS)
+            } else setCaregiverWatch(!enabled)
+        }
+    }
+
+    private fun setCaregiverWatch(enabled: Boolean) {
+        store.prefs.edit().putBoolean(CaregiverWatchService.PREF_ENABLED, enabled).commit()
+        if (enabled) CaregiverWatchService.sync(this)
+        else stopService(Intent(this, CaregiverWatchService::class.java))
+        render()
     }
 
     private fun caregiverHealth(body: LinearLayout) {
@@ -5126,7 +5151,7 @@ class MainActivity : ComponentActivity() {
         dataPrivacy.addView(text("Contactos, eventos, lecturas válidas y ubicación autorizada se sincronizan si inicias sesión. El domicilio, la fecha de nacimiento y el video no se sincronizan. Los medicamentos son privados hasta que los compartes. Los datos de salud son informativos y no constituyen diagnóstico.", 14, color = muted))
         dataPrivacy.addView(button("Leer aviso de privacidad y uso", false) {
             AlertDialog.Builder(this).setTitle("Privacidad y uso de AxTarget Care")
-                .setMessage("Supabase puede almacenar tu nombre y rol, contactos de confianza con teléfono, eventos de caída y estados técnicos de SMS/llamada, lecturas válidas de pulso/SpO₂ del UNO Q y la ubicación en vivo cuando la autorizas y el monitoreo está activo.\n\nLos medicamentos se guardan en este teléfono y se sincronizan si inicias sesión. Cada medicamento permanece privado hasta que actives “Compartir con mi cuidador/a”; solo una cuenta con vínculo activo podrá consultarlo y registrar sus tomas, sin editar medicamentos ni horarios. AxTarget Care no recomienda ni modifica dosis. Si escaneas la caja o la receta, la foto se lee en este teléfono y no se guarda ni se envía.\n\nEl domicilio, fecha de nacimiento, video y muestras crudas de movimiento no se sincronizan. Las funciones locales siguen disponibles sin Internet. AxTarget Care es experimental y no sustituye servicios de emergencia ni atención médica.\n\nPuedes cerrar sesión o solicitar la eliminación de la cuenta y los datos remotos desde Ajustes.")
+                .setMessage("Supabase puede almacenar tu nombre y rol, contactos de confianza con teléfono, eventos de caída y estados técnicos de SMS/llamada, lecturas válidas de pulso/SpO₂ del UNO Q y la ubicación en vivo cuando la autorizas y el monitoreo está activo.\n\nLos medicamentos se guardan en este teléfono y se sincronizan si inicias sesión. Cada medicamento permanece privado hasta que actives “Compartir con mi cuidador/a”; solo una cuenta con vínculo activo podrá consultarlo y registrar sus tomas, sin editar medicamentos ni horarios. AxTarget Care no recomienda ni modifica dosis. Si escaneas la caja o la receta, la foto se lee en este teléfono y no sale de él. Solo si activas “Leer en la nube” se envía a Supabase y NVIDIA para extraer el texto; AxTarget Care no la guarda. Puedes pedir acceso, rectificación, cancelación u oposición sobre tus datos.\n\nEl domicilio, fecha de nacimiento, video y muestras crudas de movimiento no se sincronizan. Las funciones locales siguen disponibles sin Internet. AxTarget Care es experimental y no sustituye servicios de emergencia ni atención médica.\n\nPuedes cerrar sesión o solicitar la eliminación de la cuenta y los datos remotos desde Ajustes.")
                 .setPositiveButton("Entendido", null).show()
         })
 
@@ -5147,6 +5172,8 @@ class MainActivity : ComponentActivity() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
             contentDescription = "Vista en vivo de la cámara"
+            // Detection stops when the screen turns off, so keep it on while the camera is shown.
+            keepScreenOn = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         cameraPreviewView?.previewStreamState?.removeObservers(this)
@@ -5589,7 +5616,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         pendingAction = action
-        if (smsPermissionState() != SmsPermissionPolicy.State.GRANTED) { requestSmsPermission(REQUEST_ALERT_SMS); return }
+        // Ask for SMS when Android can still ask; a blocked SMS permission must not block calls.
+        if (smsPermissionState() == SmsPermissionPolicy.State.REQUESTABLE) { requestSmsPermission(REQUEST_ALERT_SMS); return }
         requestRemainingAlertPermissions(action)
     }
     private fun requestRemainingAlertPermissions(action: String) {
@@ -5620,8 +5648,11 @@ class MainActivity : ComponentActivity() {
     }
     private fun completeAlertSetup(action: String) {
         pendingAction = null
-        if (smsPermissionState() != SmsPermissionPolicy.State.GRANTED) { showSmsHelp(); return }
-        if (!has(Manifest.permission.CALL_PHONE)) { permissionHelp("Permite realizar llamadas para activar las alertas automáticas con SMS y llamada."); return }
+        val smsReady = smsPermissionState() == SmsPermissionPolicy.State.GRANTED
+        val callReady = has(Manifest.permission.CALL_PHONE)
+        if (!smsReady && !callReady) { permissionHelp("Permite SMS o llamadas para poder avisar a tus contactos."); return }
+        if (!smsReady) toast("Sin permiso de SMS: el aviso se hará solo por llamada.", true)
+        else if (!callReady) toast("Sin permiso de llamadas: el aviso se hará solo por SMS.", true)
         if (Build.VERSION.SDK_INT >= 33 && action != GuardianMonitorService.ACTION_ALERT_NOW && !has(Manifest.permission.POST_NOTIFICATIONS)) {
             permissionHelp("Permite las notificaciones para ver la cuenta regresiva y cancelar la alerta."); return
         }
@@ -5776,7 +5807,8 @@ class MainActivity : ComponentActivity() {
             smsRequestInFlight = false
             recordSmsPermissionResult(permissions, grantResults)
             refreshPermissionUi()
-            if (!has(Manifest.permission.SEND_SMS)) {
+            // A denial (not a dismissed dialog) still lets an alert setup continue with calls only.
+            if (!has(Manifest.permission.SEND_SMS) && (grantResults.isEmpty() || requestCode == REQUEST_SMS_ONLY)) {
                 pendingAction = null
                 resumeAlertSetup = false
                 toast(if (grantResults.isEmpty()) "Solicitud cancelada. Puedes volver a pulsar Permitir SMS." else "SMS no autorizado. Puedes seguir usando la app y habilitarlo más adelante.", true)
@@ -5834,15 +5866,15 @@ class MainActivity : ComponentActivity() {
             REQUEST_ALERT_SMS -> {
                 refreshPermissionUi()
                 val action = pendingAction
-                if (has(Manifest.permission.SEND_SMS)) {
-                    if (action != null) {
-                        resumeAlertSetup = true
-                        // Wait until PermissionController returns focus before opening another request.
-                        if (hasWindowFocus()) onWindowFocusChanged(true)
-                    } else toast("Permiso de SMS habilitado")
-                }
+                if (action != null) {
+                    resumeAlertSetup = true
+                    // Wait until PermissionController returns focus before opening another request.
+                    if (hasWindowFocus()) onWindowFocusChanged(true)
+                } else if (has(Manifest.permission.SEND_SMS)) toast("Permiso de SMS habilitado")
             }
             REQUEST_ALERT -> pendingAction?.let { completeAlertSetup(it) }
+            REQUEST_CARE_NOTIFICATIONS -> if (has(Manifest.permission.POST_NOTIFICATIONS)) setCaregiverWatch(true)
+                else toast("Sin permiso de notificaciones no podemos avisarte.", true)
             REQUEST_LOCATION -> if (hasLocation()) { fetchLocation(); updateServiceIfActive() } else toast("Sin ubicación. Los SMS se enviarán sin coordenadas.", true)
             REQUEST_SIM -> if (has(Manifest.permission.READ_PHONE_STATE)) configureSim() else permissionHelp("Configura una SIM predeterminada para SMS en Android.")
             REQUEST_CALLS -> if (!has(Manifest.permission.CALL_PHONE)) toast("Las llamadas no están autorizadas. El envío por SMS sigue disponible.", true)
@@ -6155,6 +6187,7 @@ class MainActivity : ComponentActivity() {
         private const val REQUEST_CALLS = 105
         private const val REQUEST_SMS_ONLY = 106
         private const val REQUEST_ALERT_SMS = 107
+        private const val REQUEST_CARE_NOTIFICATIONS = 119
         private const val REQUEST_BRACELET_BLE = 111
         private const val REQUEST_MEDICATION_SCAN = 113
         private const val REQUEST_MAP_LOCATION = 114

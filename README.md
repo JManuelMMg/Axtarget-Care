@@ -28,10 +28,11 @@ De izquierda a derecha, bienvenida, resumen y zonas seguras. Capturas de Android
 
 ## Funciones principales
 
-- **Alertas de caída.** Ante una posible caída, una cuenta regresiva de 20 segundos permite cancelar el aviso. Si vence o se solicita ayuda, la app intenta contactar por SMS y llamada según los permisos, la SIM y la cobertura disponibles.
+- **Alertas de caída.** Ante una posible caída, una cuenta regresiva de 20 segundos permite cancelar el aviso. Si vence o se solicita ayuda, la app intenta contactar por SMS y llamada según los permisos, la SIM y la cobertura disponibles. Basta uno de los dos permisos para activar el monitoreo. La cámara solo avisa si la persona pasa de estar erguida a quedar en el suelo en poco tiempo; acostarse despacio no genera alerta, y alguien que ya estaba en el suelo al iniciar no se detecta. La cámara necesita la app en pantalla.
+- **Avisos al cuidador.** El cuidador puede activar avisos con la app cerrada. Se consulta cada 30 segundos con internet en ambos teléfonos; no es notificación push y Android puede detener el servicio.
 - **Ubicación y zonas seguras.** Al abrir el mapa, la app busca la ubicación del teléfono si cuenta con permiso. La cartografía es de OpenStreetMap y las rutas dentro de la app usan OSRM. Desde las indicaciones se puede abrir Google Maps para iniciar la navegación allí.
 - **Pulsera y salud.** La app recibe lecturas válidas de pulso y SpO₂ de la pulsera Arduino UNO Q vinculada por Bluetooth LE. El nombre que anuncia la pulsera al emparejarse es `Tzinda`.
-- **Medicamentos.** Permite registrar horarios y tomas, recibir recordatorios locales y leer etiquetas o recetas con OCR. La lectura en el teléfono está disponible sin conexión. La lectura en la nube es opcional y requiere una sesión activa.
+- **Medicamentos.** Permite registrar horarios y tomas, recibir recordatorios locales y leer etiquetas o recetas con OCR. La lectura en el teléfono está disponible sin conexión. La lectura en la nube está apagada por defecto, es opcional y requiere una sesión activa. [Borrador de aviso de privacidad](docs/aviso-de-privacidad.md).
 - **Primer ingreso.** La bienvenida y el tutorial se adaptan al modo seleccionado. Al iniciar sesión, Android solicita los permisos correspondientes a ese modo.
 
 ## Compilar y probar
@@ -42,7 +43,7 @@ La aplicación está escrita en Kotlin. El proyecto usa el SDK 36 para compilar 
 .\gradlew.bat :app:assembleDebug
 ```
 
-El APK de depuración queda en `app/build/outputs/apk/debug/app-debug.apk`. Este comando ejecuta las pruebas unitarias y compila una variante aislada de las cuentas remotas.
+El APK de depuración queda en `app/build/outputs/apk/debug/app-debug.apk`. Para publicar, define las variables `TZINDA_KEYSTORE_*` de [`.env.example`](.env.example); sin ellas el APK `release` queda sin firmar. Este comando ejecuta las pruebas unitarias y compila una variante aislada de las cuentas remotas.
 
 ```powershell
 .\gradlew.bat -PtzindaAudit=true :app:testDebugUnitTest :app:assembleDebug
