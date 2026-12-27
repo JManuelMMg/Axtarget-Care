@@ -445,6 +445,7 @@ class MainActivity : ComponentActivity() {
         handler.post(live); refreshPermissionUi(); updateServiceIfActive()
         MedicationReminderScheduler.synchronizeAll(this)
         if (tab == CAMERA_TAB && cameraRequested && has(Manifest.permission.CAMERA)) launchCameraDetection()
+        CaregiverAlertService.sync(this)
     }
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -1759,6 +1760,11 @@ class MainActivity : ComponentActivity() {
             addView(v5.text("Procesamiento en este teléfono.", 11, tz.positive))
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
         privacy.addView(seal)
+        val restZone = v5.panel(body, padding = 12, margin = 16)
+        tz.switchRow(restZone, "Hay cama o sillón a la vista",
+            "Acostarse despacio no genera aviso. Un desmayo lento tampoco.",
+            value = store.prefs.getBoolean("camera_rest_zone", false),
+            action = { on -> store.prefs.edit().putBoolean("camera_rest_zone", on).apply() })
         v5.section(body, "Tu cámara")
         val list = v5.panel(body, padding = 0, margin = 0)
         v5.row(list, if (linked) "Cámara vinculada" else "Vincular cámara", "Comparte detecciones autorizadas",
@@ -1906,7 +1912,8 @@ class MainActivity : ComponentActivity() {
             addView(state)
         }, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(12) })
         hero.addView(heading)
-        gap(hero, 10)
+        val orbit = OrbitView(this, dark)
+        hero.addView(orbit, LinearLayout.LayoutParams(-1, dp(104)))
         val protectionTitle = v5.title("", 27, Color.WHITE)
         protectionTitle.setPadding(dp(4), 0, 0, 0)
         hero.addView(protectionTitle)
@@ -1922,6 +1929,7 @@ class MainActivity : ComponentActivity() {
         }.apply { tag = "monitor_toggle" }
         updateHomeProtection = {
             val active = GuardianMonitorService.monitoring
+            orbit.active = active
             val action = if (active) "Pausar monitoreo" else "Activar monitoreo"
             if (control.text != action || protectionTitle.text.isEmpty()) {
                 state.text = if (active) "Monitoreo activo" else "Monitoreo en pausa"
@@ -2245,7 +2253,7 @@ class MainActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(v5.art(R.drawable.v8_art_circle), LinearLayout.LayoutParams(dp(97), dp(96)).apply { gravity = Gravity.TOP })
         hero.addView(row)
-        gap(hero, 13)
+        hero.addView(OrbitView(this, dark).apply { active = linked }, LinearLayout.LayoutParams(-1, dp(104)))
         hero.addView(v5.text(if (linked) "Acompañas a $person." else "Conecta con la persona que quieres cuidar.", 12, v5.onBlueMuted))
         gap(hero, 19)
         v5.action(hero, if (linked) "Revisar vínculo" else "Vincular persona", R.drawable.v5_link,
@@ -2261,6 +2269,17 @@ class MainActivity : ComponentActivity() {
             tz.onCriticalSurface, minHeight = 69, divider = true, titleSize = 14, detailSize = 12) { selectTab(MEDICATIONS_TAB) }
         v5.row(support, "Supervisión y permisos", "Estado de la conexión y los datos", R.drawable.v5_supervision,
             tz.mint, tz.positive, minHeight = 69, titleSize = 14, detailSize = 12, action = ::openSupervisionCenter)
+        if (linked) {
+            CaregiverAlertService.sync(this)
+            val alerts = v5.panel(body, padding = 12, margin = 22)
+            tz.switchRow(alerts, "Avisos con la app cerrada",
+                "Caídas y peticiones de ayuda. Android puede retrasarlos con el teléfono en reposo.",
+                value = CaregiverAlertService.enabled(this), action = { on ->
+                    CaregiverAlertService.setEnabled(this, on)
+                    if (on && Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS))
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CAREGIVER_NOTIFICATIONS)
+                })
+        }
         caregiverMessage(body, "Solo lo que decida compartir.", "La persona conserva el control de sus datos.",
             R.drawable.v5_shield, height = 57, margin = 0)
     }
@@ -5445,6 +5464,8 @@ class MainActivity : ComponentActivity() {
         }
         cameraStatusTitle?.text = "Preparando cámara"
         cameraStatusDetail?.text = "Iniciando el procesamiento local."
+        // Detection stops when the activity pauses, so the screen must not time out while watching.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         updateCameraControls(active = false, preparing = true)
         if (cameraController == null) {
             val preview = cameraPreviewView ?: return
@@ -5460,6 +5481,7 @@ class MainActivity : ComponentActivity() {
                         preview.previewStreamState.value == PreviewView.StreamState.STREAMING
                     val preparing = running && cameraRequested && !streaming
                     val detected = title.contains("caída", ignoreCase = true)
+                    if (detected || failure) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     cameraStatusTitle?.text = when {
                         detected -> "Posible caída"
                         failure -> title
@@ -5494,6 +5516,7 @@ class MainActivity : ComponentActivity() {
                 },
             )
         }
+        cameraController?.restZoneInView = store.prefs.getBoolean("camera_rest_zone", false)
         cameraController?.start()
     }
     private fun stopCameraDetection() {
@@ -5513,6 +5536,7 @@ class MainActivity : ComponentActivity() {
         cameraSessionLogged = false
         cameraController?.shutdown()
         cameraController = null
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         cameraPreviewView?.previewStreamState?.removeObservers(this)
         cameraPreviewView = null
         cameraRoomBackdrop = null
@@ -5725,7 +5749,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         pendingAction = action
-        if (smsPermissionState() != SmsPermissionPolicy.State.GRANTED) { requestSmsPermission(REQUEST_ALERT_SMS); return }
+        if (smsPermissionState() == SmsPermissionPolicy.State.REQUESTABLE) { requestSmsPermission(REQUEST_ALERT_SMS); return }
         requestRemainingAlertPermissions(action)
     }
     private fun requestRemainingAlertPermissions(action: String) {
@@ -5756,8 +5780,11 @@ class MainActivity : ComponentActivity() {
     }
     private fun completeAlertSetup(action: String) {
         pendingAction = null
-        if (smsPermissionState() != SmsPermissionPolicy.State.GRANTED) { showSmsHelp(); return }
-        if (!has(Manifest.permission.CALL_PHONE)) { permissionHelp("Permite realizar llamadas para activar las alertas automáticas con SMS y llamada."); return }
+        val sms = smsPermissionState() == SmsPermissionPolicy.State.GRANTED
+        val call = has(Manifest.permission.CALL_PHONE)
+        if (!AlertChannels.canMonitor(sms, call, true)) { permissionHelp("Permite SMS o llamadas para activar las alertas automáticas."); return }
+        if (!sms) toast("Sin permiso de SMS: las alertas solo harán llamadas y no enviarán tu ubicación.", true)
+        else if (!call) toast("Sin permiso de llamadas: las alertas solo enviarán SMS.", true)
         if (Build.VERSION.SDK_INT >= 33 && action != GuardianMonitorService.ACTION_ALERT_NOW && !has(Manifest.permission.POST_NOTIFICATIONS)) {
             permissionHelp("Permite las notificaciones para ver la cuenta regresiva y cancelar la alerta."); return
         }
@@ -5918,6 +5945,12 @@ class MainActivity : ComponentActivity() {
             if (!has(Manifest.permission.SEND_SMS)) {
                 pendingAction = null
                 resumeAlertSetup = false
+                if (requestCode == REQUEST_ALERT_SMS && grantResults.isNotEmpty() && !isFinishing && !isDestroyed) {
+                    // SMS denied: keep going so alerts can still call the contacts.
+                    resumeAlertSetup = true
+                    if (hasWindowFocus()) onWindowFocusChanged(true)
+                    return
+                }
                 toast(if (grantResults.isEmpty()) "Solicitud cancelada. Puedes volver a pulsar Permitir SMS." else "SMS no autorizado. Puedes seguir usando la app y habilitarlo más adelante.", true)
                 return
             }

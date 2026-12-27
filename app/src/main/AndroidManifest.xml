@@ -58,6 +58,11 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User enabled continuous fall detection with accelerometer, local countdown and SMS safety alerts" />
         </service>
+        <service android:name=".CaregiverAlertService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Caregiver enabled monitoring of a linked person's fall and help events" />
+        </service>
         <receiver android:name=".SmsStatusReceiver" android:exported="false" />
         <receiver android:name=".MedicationReminderReceiver" android:exported="false" />
         <provider

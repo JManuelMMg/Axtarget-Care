@@ -1,4 +1,7 @@
-:root{color-scheme:light;--ink:#12223c;--muted:#435573;--blue:#1045ad;--line:#d8e3f2;--paper:#f4f8fd}
+:root{color-scheme:light;--ink:#12223c;--muted:#435573;--blue:#1045ad;--line:#d8e3f2;--paper:#f4f8fd;--card:#fff;--button:#1045ad;--button-ink:#fff;--orbit-1:#1045ad;--orbit-2:#17804a;--orbit-3:#b07800;--orbit-disc:#fff;--orbit-glow:rgba(16,69,173,.22)}
+/* Without JavaScript the page still follows the system theme. */
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--ink:#f4f5f9;--muted:#a9b6cc;--blue:#8fa9ff;--line:#262b36;--paper:#07090d;--card:#15181f;--button:#8fa9ff;--button-ink:#07090d;--orbit-1:#8fa9ff;--orbit-2:#5bd38d;--orbit-3:#ffc94d;--orbit-disc:#f4f5f9;--orbit-glow:rgba(143,169,255,.28)}}
+:root[data-theme=dark]{color-scheme:dark;--ink:#f4f5f9;--muted:#a9b6cc;--blue:#8fa9ff;--line:#262b36;--paper:#07090d;--card:#15181f;--button:#8fa9ff;--button-ink:#07090d;--orbit-1:#8fa9ff;--orbit-2:#5bd38d;--orbit-3:#ffc94d;--orbit-disc:#f4f5f9;--orbit-glow:rgba(143,169,255,.28)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.65 system-ui,sans-serif}
 a{color:var(--blue);text-underline-offset:.2em}
@@ -6,12 +9,15 @@ a:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
 .shell{width:min(100% - 2rem,68rem);margin-inline:auto}
 .top,.foot{display:flex;align-items:center;flex-wrap:wrap;gap:1rem;padding-block:1rem}
 .top{justify-content:space-between;border-bottom:1px solid var(--line)}
-.top nav{display:flex;gap:1rem}
+.top nav{display:flex;flex-wrap:wrap;align-items:center;gap:1rem}
+.theme{font:inherit;font-size:.9rem;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:.25rem .8rem;cursor:pointer}
+.theme:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+.orbit{width:min(19rem,100%);aspect-ratio:1;justify-self:center}
 .brand{color:var(--ink);font-size:1.1rem;font-weight:750;text-decoration:none;display:flex;align-items:center;gap:.6rem}
-.brand img,.hero img{object-fit:contain}
-.skip{position:absolute;left:1rem;top:-6rem;padding:.5rem;background:white}
+.brand img{object-fit:contain}
+.skip{position:absolute;left:1rem;top:-6rem;padding:.5rem;background:var(--card)}
 .skip:focus{top:.5rem}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2rem;align-items:center;padding:clamp(1.5rem,5vw,4.5rem);margin-block:2rem;background:white;border:1px solid var(--line);border-radius:1.5rem}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2rem;align-items:center;padding:clamp(1.5rem,5vw,4.5rem);margin-block:2rem;background:var(--card);border:1px solid var(--line);border-radius:1.5rem}
 h1,h2,h3{line-height:1.15;margin:0 0 .75rem}
 h1{font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.035em}
 h2{font-size:1.5rem}
@@ -19,11 +25,11 @@ h3{font-size:1.15rem}
 p{margin:.6rem 0 1rem}
 .kicker{font-size:.8rem;font-weight:800;letter-spacing:.09em;color:var(--blue)}
 .lead{color:var(--muted);font-size:1.15rem;max-width:47rem}
-.primary{display:inline-block;background:var(--blue);color:white;border-radius:.65rem;padding:.65rem 1rem;font-weight:650;text-decoration:none}
+.primary{display:inline-block;background:var(--button);color:var(--button-ink);border-radius:.65rem;padding:.65rem 1rem;font-weight:650;text-decoration:none}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
-.cards article,.panel,.legal{background:white;padding:clamp(1rem,3vw,2rem);border:1px solid var(--line);border-radius:1rem}
+.cards article,.panel,.legal{background:var(--card);padding:clamp(1rem,3vw,2rem);border:1px solid var(--line);border-radius:1rem}
 .panel,.legal{margin-block:2rem}
 .legal{max-width:50rem;margin-inline:auto}
 .legal h2{margin-top:1.6rem}
 .foot{color:var(--muted);border-top:1px solid var(--line);font-size:.9rem}
-@media(max-width:660px){.hero,.cards{grid-template-columns:1fr}.hero img{width:100px;height:100px;grid-row:1}.legal h1{overflow-wrap:anywhere}}
+@media(max-width:660px){.hero,.cards{grid-template-columns:1fr}.orbit{width:14rem;grid-row:1}.legal h1{overflow-wrap:anywhere}}

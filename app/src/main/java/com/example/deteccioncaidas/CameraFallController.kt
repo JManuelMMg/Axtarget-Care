@@ -46,6 +46,10 @@ internal class CameraFallController(
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val fallDetector = FallSequenceDetector()
 
+    var restZoneInView: Boolean
+        get() = fallDetector.restZoneInView
+        set(value) { fallDetector.restZoneInView = value }
+
     @Volatile private var active = false
     @Volatile private var loading = false
     @Volatile private var session = 0

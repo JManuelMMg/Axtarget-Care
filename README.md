@@ -57,6 +57,7 @@ Las imágenes muestran pantallas Android con datos de prueba. La ubicación que 
 - Ante una posible caída, se muestra una cuenta regresiva de 20 segundos para cancelar el aviso o pedir ayuda.
 - La app puede intentar iniciar una llamada o preparar un SMS a contactos de confianza. El resultado depende de los permisos concedidos, la SIM, la cobertura y el comportamiento del teléfono; la app no puede garantizar que un mensaje se entregue o que una llamada sea contestada.
 - Los eventos y el estado técnico de los intentos se conservan para su consulta.
+- El monitoreo necesita contactos y al menos uno de los permisos de SMS o de llamadas. Sin SMS solo se llama y no se envía la ubicación.
 
 ### Ubicación, mapas y zonas seguras
 
@@ -70,6 +71,9 @@ Las imágenes muestran pantallas Android con datos de prueba. La ubicación que 
 - La persona protegida puede vincular a un cuidador mediante QR o un código.
 - El cuidador consulta los datos que la persona haya autorizado y mientras el vínculo siga activo.
 - El modo de cámara procesa la detección en el teléfono. El video no se transmite como parte de la sincronización de eventos.
+- Una caída rápida desde una postura erguida avisa tras 2 segundos. Una postura baja alcanzada despacio espera 15 segundos. Con «Hay cama o sillón a la vista» activado, acostarse despacio no avisa, y un desmayo lento tampoco.
+- La cámara solo vigila con la app abierta; la pantalla se mantiene encendida mientras detecta.
+- El cuidador recibe avisos de posibles caídas y peticiones de ayuda con la app cerrada. La app consulta los eventos cada 30 segundos desde un servicio visible; Android puede retrasarlo con el teléfono en reposo, por lo que no sustituye los SMS ni las llamadas. No son notificaciones push.
 
 ### Salud y pulsera
 
@@ -116,6 +120,17 @@ Consulta la [política de privacidad](https://axtarget-care.vercel.app/privacida
 - Para usar el APK: teléfono Android 7.0 (API 24) o posterior.
 - Para probar inicio de sesión y sincronización: configuración de Supabase y Google.
 - Para probar Bluetooth, llamadas, SMS, cámara y ubicación en tiempo real: teléfono y hardware compatibles.
+
+### Firma de publicación
+
+Crea `keystore.properties` en la raíz (excluido de Git), o define las mismas claves como variables de entorno:
+
+    AXTARGET_KEYSTORE_FILE=axtarget-release.jks
+    AXTARGET_KEYSTORE_PASSWORD=...
+    AXTARGET_KEY_ALIAS=axtarget
+    AXTARGET_KEY_PASSWORD=...
+
+Sin ellas, `release` conserva la firma de depuración. El inicio de sesión con Google necesita registrar la huella SHA-1 del certificado nuevo.
 
 La app fija Java 17 como destino de compilación. El SDK y el JDK de compilación no cambian la versión mínima del teléfono.
 

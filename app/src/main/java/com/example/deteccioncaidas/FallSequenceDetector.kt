@@ -31,6 +31,11 @@ class FallSequenceDetector {
     private var uprightSince = 0L
     private var uprightFrames = 0
     private var fallReported = false
+    private var lastUprightAt = 0L
+    private var candidateFast = false
+
+    /** A bed or sofa is in view: only a quick drop from an upright pose raises an alert. */
+    @Volatile var restZoneInView = false
 
     fun reset() {
         history.clear()
@@ -41,6 +46,8 @@ class FallSequenceDetector {
         uprightSince = 0L
         uprightFrames = 0
         fallReported = false
+        lastUprightAt = 0L
+        candidateFast = false
     }
 
     fun missingPose(nowMs: Long): FallEvaluation {
@@ -72,6 +79,7 @@ class FallSequenceDetector {
         val upright = torsoAngle < 42f && aspect < 1.05f
         if (upright) {
             uprightFrames++
+            lastUprightAt = nowMs
             if (uprightSince == 0L) uprightSince = nowMs
             candidateSince = 0L
             lastFallLikeAt = 0L
@@ -111,14 +119,20 @@ class FallSequenceDetector {
 
         if (candidateSince == 0L || lastFallLikeAt == 0L || nowMs - lastFallLikeAt > MISSING_GRACE_MS) {
             candidateSince = nowMs
+            candidateFast = lastUprightAt != 0L && nowMs - lastUprightAt <= FAST_DROP_MS
         }
         lastFallLikeAt = nowMs
+        if (!candidateFast && restZoneInView) {
+            return FallEvaluation("Persona acostada", "Zona de descanso · sin aviso por acostarse despacio")
+        }
+        // Reaching a low pose slowly (or already being there) is usually rest, so it must last longer.
+        val confirmationMs = if (candidateFast) CONFIRMATION_MS else SLOW_CONFIRMATION_MS
         val elapsed = nowMs - candidateSince
-        if (elapsed >= CONFIRMATION_MS && !fallReported) {
+        if (elapsed >= confirmationMs && !fallReported) {
             fallReported = true
             return FallEvaluation("Posible caída detectada", "Postura baja sostenida · iniciando aviso", possibleFall = true)
         }
-        val remaining = max(0L, CONFIRMATION_MS - elapsed) / 1000f
+        val remaining = max(0L, confirmationMs - elapsed) / 1000f
         return FallEvaluation(
             "Postura baja u horizontal",
             "Confirmando ${"%.1f".format(java.util.Locale.getDefault(), remaining)} s · torso ${torsoAngle.toInt()}°",
@@ -143,6 +157,8 @@ class FallSequenceDetector {
         private const val LANDMARK_VISIBILITY = 0.25f
         private const val HIP_DROP_THRESHOLD = 0.055f
         private const val CONFIRMATION_MS = 2_000L
+        private const val SLOW_CONFIRMATION_MS = 15_000L
+        private const val FAST_DROP_MS = 1_500L
         private const val MISSING_GRACE_MS = 900L
         private const val HISTORY_WINDOW_MS = 12_000L
         private const val RECOVERED_MS = 2_000L

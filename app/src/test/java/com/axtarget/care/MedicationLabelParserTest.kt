@@ -21,7 +21,7 @@ class MedicationLabelParserTest {
             MedicationDocument.PRESCRIPTION,
         )
         assertEquals(listOf("Marcaejemplo", "Losartán"), result.entries.map { it.name })
-        assertEquals(listOf("20 mg", "50 mg"), result.entries.map { it.presentation })
+        assertEquals(listOf("20 mg", "50 mg"), result.entries.map { it.concentration })
         assertEquals(listOf("1 tableta", ""), result.entries.map { it.dose })
         assertEquals(listOf("Cada 12 horas", "Cada 24 horas"), result.entries.map { it.frequency })
         assertTrue(result.notes.contains("Llevar la caja de Losartán 50 mg."))
@@ -48,7 +48,7 @@ class MedicationLabelParserTest {
         )
         assertEquals(listOf("Metformina", "Losartán", "Vitamed"), result.entries.map { it.name })
         assertEquals(listOf("1 tableta", "1 tableta", "2 gotas"), result.entries.map { it.dose })
-        assertEquals(listOf("850 mg", "50 mg", "10 mg"), result.entries.map { it.presentation })
+        assertEquals(listOf("850 mg", "50 mg", "10 mg"), result.entries.map { it.concentration })
         assertEquals(listOf("Cada 12 horas", "Diaria", "Cada 8 horas"), result.entries.map { it.frequency })
         assertEquals(listOf("20:30", "", ""), result.entries.map { it.anchorTime })
         assertTrue(result.entries.first().instructions.contains("durante 10 días"))
@@ -64,9 +64,10 @@ class MedicationLabelParserTest {
             listOf(OcrLine("LOSARTÁN 50 mg", 44), OcrLine("Caja con 30 tabletas"), OcrLine("Podría tomarse cada 8 horas")),
             MedicationDocument.LABEL,
         )
-        assertEquals(listOf(MedicationLabelGuess(name = "Losartán", dose = "50 mg", presentation = "Caja con 30 tabletas")), result.entries)
+        assertEquals(listOf(MedicationLabelGuess(name = "Losartán", dose = "50 mg", concentration = "50 mg",
+            presentation = "Caja con 30 tabletas", pharmaceuticalForm = "Tableta")), result.entries)
         assertEquals("", result.notes)
-        assertEquals("", result.recognizedText)
+        assertTrue(result.recognizedText.contains("Caja con 30 tabletas"))
     }
 
     @Test

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins { id("com.android.application") }
 
 val supabaseValues = mutableMapOf<String, String>()
@@ -8,6 +10,13 @@ rootProject.file(".env.local").takeIf { it.isFile }?.forEachLine { line ->
         if (separator > 0) supabaseValues[entry.substring(0, separator).trim()] = entry.substring(separator + 1).trim().trim('"', '\'')
     }
 }
+// Release signing comes from keystore.properties (ignored by Git) or environment variables.
+val keystoreProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+fun signingValue(name: String): String? =
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+val releaseStore = signingValue("AXTARGET_KEYSTORE_FILE")
 val auditBuild = providers.gradleProperty("axtargetAudit").orNull == "true"
 fun configValue(name: String): String = if (auditBuild) "" else System.getenv(name)?.takeIf { it.isNotBlank() } ?: supabaseValues[name].orEmpty()
 fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
@@ -39,11 +48,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
+    signingConfigs {
+        if (releaseStore != null) create("release") {
+            storeFile = rootProject.file(releaseStore)
+            storePassword = signingValue("AXTARGET_KEYSTORE_PASSWORD")
+            keyAlias = signingValue("AXTARGET_KEY_ALIAS")
+            keyPassword = signingValue("AXTARGET_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            // Without a release key the APK keeps the debug signature: installable by hand, not publishable.
+            signingConfig = signingConfigs.getByName(if (releaseStore != null) "release" else "debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
